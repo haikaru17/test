@@ -30,6 +30,11 @@ jobs:
         sed -i 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' \
           kernel/scripts/dtc/dtc-lexer.lex.c_shipped || true
 
+    - name: Singkirkan ld lama bawaan toolchain
+      run: |
+        rm -f clang/bin/ld
+        which ld
+
     - name: Compile
       run: |
         cd kernel
