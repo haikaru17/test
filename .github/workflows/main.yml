@@ -28,8 +28,6 @@ jobs:
         rm -f clang/bin/ld
         clang/bin/clang --version | head -n 1
         ls gcc64/bin | head -n 5
-        echo 'int x;' > /tmp/t.c
-        clang/bin/clang --target=aarch64-linux-gnu -fstack-protector-strong -c /tmp/t.c -o /tmp/t.o && echo "TES CLANG: OK" || echo "TES CLANG: GAGAL"
 
     - name: Ambil source kernel
       run: git clone --depth=1 -b $KERNEL_BRANCH $KERNEL_REPO kernel
@@ -42,7 +40,6 @@ jobs:
     - name: Alihkan error tersembunyi kernel ke file log
       run: |
         cd kernel
-        grep -n '2>&1;' scripts/Kbuild.include | head -n 5
         sed -i 's#>/dev/null 2>&1;#>/dev/null 2>>/tmp/tryrun.log;#' scripts/Kbuild.include
         grep -n 'tryrun' scripts/Kbuild.include || echo "PATCH TIDAK TERPASANG"
 
@@ -55,13 +52,23 @@ jobs:
           CROSS_COMPILE=$GITHUB_WORKSPACE/gcc64/bin/aarch64-linux-android- \
           CROSS_COMPILE_ARM32=$GITHUB_WORKSPACE/gcc32/bin/arm-linux-androideabi-"
         make $ARGS $DEFCONFIG
-        make -j$(nproc) $ARGS 2>&1 | tee ../build.log
+        echo "=== FRAME_WARN di konfigurasi ==="
+        grep -n FRAME_WARN out/.config out/include/config/auto.conf 2>/dev/null || true
+        echo "=== Baris Makefile terkait frame/stack-size ==="
+        grep -rn "frame-larger\|warn-stack" Makefile arch/arm64/Makefile scripts/Makefile.* 2>/dev/null | head -n 10 || true
+        EXTRA=""
+        if ! make $ARGS prepare > ../prepare.log 2>&1; then
+          echo "=== prepare gagal, 15 baris terakhir ==="
+          tail -n 15 ../prepare.log
+          echo "=== coba lagi dengan CONFIG_FRAME_WARN=2048 ==="
+          EXTRA="CONFIG_FRAME_WARN=2048"
+          make $ARGS $EXTRA prepare 2>&1 | tail -n 15
+        fi
+        make -j$(nproc) $ARGS $EXTRA 2>&1 | tee ../build.log
         status=${PIPESTATUS[0]}
         if [ "$status" != "0" ]; then
-          echo "=== ERROR ASLI COMPILER (awal tryrun.log) ==="
-          head -n 40 /tmp/tryrun.log 2>/dev/null || true
-          echo "=== BARIS TERKAIT stack-protector ==="
-          grep -n -m5 'stack' /tmp/tryrun.log 2>/dev/null || true
+          echo "=== 40 baris terakhir build.log ==="
+          tail -n 40 ../build.log
         fi
         exit $status
 
