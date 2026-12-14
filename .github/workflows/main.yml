@@ -18,48 +18,37 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y bc bison flex libssl-dev libelf-dev \
-          python3 git zip ccache \
-          gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
-          binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
+          python3 git curl zip
 
-    - name: Clone kernel dan toolchain
+    - name: Ambil toolchain (GCC 4.9 + Clang AOSP)
       run: |
-        git clone --depth=1 -b $KERNEL_BRANCH $KERNEL_REPO kernel
-        git clone --depth=1 https://github.com/kdrag0n/proton-clang clang
+        git clone --depth=1 -b lineage-19.1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 gcc64
+        git clone --depth=1 -b lineage-19.1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 gcc32
+        mkdir clang
+        curl -L -o clang.tar.gz https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android12-release/clang-r416183b1.tar.gz
+        tar -C clang -xzf clang.tar.gz
+        rm -f clang/bin/ld
+        clang/bin/clang --version | head -n 1
+        ls gcc64/bin | head -n 5
+
+    - name: Ambil source kernel
+      run: git clone --depth=1 -b $KERNEL_BRANCH $KERNEL_REPO kernel
 
     - name: Patch dtc (kompatibel dengan GCC host baru)
       run: |
         sed -i 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' \
           kernel/scripts/dtc/dtc-lexer.lex.c_shipped || true
 
-    - name: Singkirkan ld lama bawaan toolchain
-      run: |
-        rm -f clang/bin/ld
-        which ld
-
-    - name: Diagnosis toolchain
-      run: |
-        export PATH=$GITHUB_WORKSPACE/clang/bin:$PATH
-        clang --version | head -n 2
-        which aarch64-linux-gnu-as aarch64-linux-gnu-elfedit || true
-        echo 'int x;' > /tmp/t.c
-        echo "--- tes tanpa no-integrated-as"
-        clang --target=aarch64-linux-gnu -fstack-protector-strong -c /tmp/t.c -o /tmp/t.o && echo OK || echo GAGAL
-        echo "--- tes dengan no-integrated-as"
-        clang --target=aarch64-linux-gnu -no-integrated-as -fstack-protector-strong -c /tmp/t.c -o /tmp/t.o && echo OK || echo GAGAL
-
     - name: Compile
       run: |
         cd kernel
-        export ARCH=arm64 SUBARCH=arm64
         export PATH=$GITHUB_WORKSPACE/clang/bin:$PATH
-        make O=out $DEFCONFIG CLANG_TRIPLE=aarch64-linux-gnu-
-        make -j$(nproc) O=out \
-          CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
-          OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+        ARGS="ARCH=arm64 O=out CC=clang \
           CLANG_TRIPLE=aarch64-linux-gnu- \
-          CROSS_COMPILE=aarch64-linux-gnu- \
-          CROSS_COMPILE_ARM32=arm-linux-gnueabi- 2>&1 | tee ../build.log
+          CROSS_COMPILE=$GITHUB_WORKSPACE/gcc64/bin/aarch64-linux-android- \
+          CROSS_COMPILE_ARM32=$GITHUB_WORKSPACE/gcc32/bin/arm-linux-androideabi-"
+        make $ARGS $DEFCONFIG
+        make -j$(nproc) $ARGS 2>&1 | tee ../build.log
 
     - name: Cek hasil
       if: always()
