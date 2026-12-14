@@ -8,7 +8,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
     - name: Lepas ruang disk
@@ -28,6 +28,8 @@ jobs:
         rm -f clang/bin/ld
         clang/bin/clang --version | head -n 1
         ls gcc64/bin | head -n 5
+        echo 'int x;' > /tmp/t.c
+        clang/bin/clang --target=aarch64-linux-gnu -fstack-protector-strong -c /tmp/t.c -o /tmp/t.o && echo "TES CLANG: OK" || echo "TES CLANG: GAGAL"
 
     - name: Ambil source kernel
       run: git clone --depth=1 -b $KERNEL_BRANCH $KERNEL_REPO kernel
