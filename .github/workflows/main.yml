@@ -18,7 +18,9 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y bc bison flex libssl-dev libelf-dev \
-          python3 git zip ccache
+          python3 git zip ccache \
+          gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
+          binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
 
     - name: Clone kernel dan toolchain
       run: |
@@ -34,6 +36,17 @@ jobs:
       run: |
         rm -f clang/bin/ld
         which ld
+
+    - name: Diagnosis toolchain
+      run: |
+        export PATH=$GITHUB_WORKSPACE/clang/bin:$PATH
+        clang --version | head -n 2
+        which aarch64-linux-gnu-as aarch64-linux-gnu-elfedit || true
+        echo 'int x;' > /tmp/t.c
+        echo "--- tes tanpa no-integrated-as"
+        clang --target=aarch64-linux-gnu -fstack-protector-strong -c /tmp/t.c -o /tmp/t.o && echo OK || echo GAGAL
+        echo "--- tes dengan no-integrated-as"
+        clang --target=aarch64-linux-gnu -no-integrated-as -fstack-protector-strong -c /tmp/t.c -o /tmp/t.o && echo OK || echo GAGAL
 
     - name: Compile
       run: |
