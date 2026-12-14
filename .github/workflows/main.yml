@@ -39,6 +39,13 @@ jobs:
         sed -i 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' \
           kernel/scripts/dtc/dtc-lexer.lex.c_shipped || true
 
+    - name: Alihkan error tersembunyi kernel ke file log
+      run: |
+        cd kernel
+        grep -n '2>&1;' scripts/Kbuild.include | head -n 5
+        sed -i 's#>/dev/null 2>&1;#>/dev/null 2>>/tmp/tryrun.log;#' scripts/Kbuild.include
+        grep -n 'tryrun' scripts/Kbuild.include || echo "PATCH TIDAK TERPASANG"
+
     - name: Compile
       run: |
         cd kernel
@@ -49,6 +56,14 @@ jobs:
           CROSS_COMPILE_ARM32=$GITHUB_WORKSPACE/gcc32/bin/arm-linux-androideabi-"
         make $ARGS $DEFCONFIG
         make -j$(nproc) $ARGS 2>&1 | tee ../build.log
+        status=${PIPESTATUS[0]}
+        if [ "$status" != "0" ]; then
+          echo "=== ERROR ASLI COMPILER (awal tryrun.log) ==="
+          head -n 40 /tmp/tryrun.log 2>/dev/null || true
+          echo "=== BARIS TERKAIT stack-protector ==="
+          grep -n -m5 'stack' /tmp/tryrun.log 2>/dev/null || true
+        fi
+        exit $status
 
     - name: Cek hasil
       if: always()
@@ -60,4 +75,5 @@ jobs:
         name: hasil-tes-kernel
         path: |
           build.log
+          /tmp/tryrun.log
           kernel/out/arch/arm64/boot/Image*
